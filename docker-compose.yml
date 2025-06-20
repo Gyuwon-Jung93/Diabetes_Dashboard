@@ -1,0 +1,92 @@
+version: '3.9'
+services:
+    app:
+        build:
+            context: .
+        ports:
+            - '8050:8050'
+        volumes:
+            - './developDashBoard:/app'
+        depends_on:
+            namenode:
+                condition: service_healthy
+        healthcheck:
+            test: ['CMD', 'curl', '-f', 'http://namenode:9870']
+            interval: 30s
+            timeout: 10s
+            retries: 5
+        environment:
+            - HADOOP_NAMENODE_HOST=namenode
+            - HADOOP_PORT=9000
+        networks:
+            - hadoop_network
+
+    namenode:
+        image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+        container_name: namenode
+        ports:
+            - '9870:9870'
+            - '9000:9000'
+            - '50070:50070'
+        environment:
+            - CLUSTER_NAME=hadoop-cluster
+            - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+        healthcheck:
+            test: ['CMD', 'curl', '-f', 'http://namenode:9870']
+            interval: 30s
+            timeout: 10s
+            retries: 5
+        volumes:
+            - hadoop_namenode:/hadoop/dfs/name
+            - ./data:/data
+        networks:
+            - hadoop_network
+
+    datanode:
+        image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+        container_name: datanode
+        environment:
+            - CLUSTER_NAME=hadoop-cluster
+            - SERVICE_PRECONDITION=namenode:9000
+            - CORE_CONF_fs_defaultFS=hdfs://namenode:9000
+        healthcheck:
+            test: ['CMD', 'curl', '-f', 'http://namenode:9870']
+            interval: 30s
+            timeout: 10s
+            retries: 5
+        ports:
+            - '9864:9864'
+        volumes:
+            - hadoop_datanode:/hadoop/dfs/data
+        networks:
+            - hadoop_network
+
+    resourcemanager:
+        image: bde2020/hadoop-resourcemanager:2.0.0-hadoop3.2.1-java8
+        container_name: resourcemanager
+        depends_on:
+            - namenode
+        environment:
+            - CLUSTER_NAME=hadoop-cluster
+        ports:
+            - '8088:8088'
+        networks:
+            - hadoop_network
+
+    nodemanager:
+        image: bde2020/hadoop-nodemanager:2.0.0-hadoop3.2.1-java8
+        container_name: nodemanager
+        depends_on:
+            - resourcemanager
+        environment:
+            - YARN_RESOURCEMANAGER_HOST=resourcemanager
+            - YARN_RESOURCEMANAGER_PORT=8088
+        networks:
+            - hadoop_network
+
+networks:
+    hadoop_network:
+
+volumes:
+    hadoop_namenode:
+    hadoop_datanode:
